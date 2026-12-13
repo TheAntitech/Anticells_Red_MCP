@@ -52,7 +52,7 @@ class AttackModuleConfig:
 class MCPConfig:
     """Master configuration"""
     name: str = "anticells_red_mcp"
-    version: str = "1.1.0"
+    version: str = "1.2.0"
 
     server_host: str = "127.0.0.1"
     server_port: int = 9190

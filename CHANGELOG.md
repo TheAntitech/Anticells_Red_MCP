@@ -1,39 +1,41 @@
 # Changelog
 
-## Unreleased - Docker support for Glama
+## 1.2.0 — 2026-12-13
+
+### Docker support for Glama
 
 - Add a Python 3.12 Dockerfile that starts the MCP server over stdio as a non-root user, with writable SQLite state under `/app/data`.
 - Limit the Docker build context to package sources, metadata, and bundled catalog data. Document local container usage and Glama startup configuration.
 - Document Glama's separate generated-build settings: Python 3.12, package installation with `uv`, the complete proxy startup command, and repository synchronization.
 
-## Unreleased - Responsible-use guidance
+### Responsible-use guidance
 
 - Add an ethical-use matrix, guidance for isolated self-hosted/open-weight testing and hosted APIs, operator-override links, and data-handling responsibilities. Link the guide from the README, security policy, and contributor guide while keeping the Apache license unchanged.
 
-## Unreleased - Contributor guide
+### Contributor guide
 
 - Add public contribution guidance covering development setup, the six-job compatibility matrix, pull-request review, catalog/template rules, documentation updates, and private security reporting. Link the guide from the README.
 
-## Unreleased - Windows SQLite path compatibility
+### Windows SQLite path compatibility
 
 - Convert Windows extended drive paths (`\\?\C:\...`) to standard file URIs before opening SQLite. This fixes catalog initialization when concurrent path resolution retains the extended prefix and SQLite rejects the URI authority.
 - Apply the same conversion to report storage while preserving read-only connection modes and filename escaping.
 - Cover ordinary and extended paths in the existing concurrent initialization/edit-preservation test, and add report-store and URI regression checks.
 
-## Unreleased - Documentation alignment
+### Documentation alignment
 
 - Point HTTPS clone instructions, package metadata, and security-reporting links to `TheAntitech/Anticells_Red_MCP`.
 - Align the project guide with version 1.1.0, native Windows setup, current dependencies, request limits, saved-profile credentials, and session-scoped report listings.
 - Repair deleted-module and license links, describe the included Apache 2.0 license, and distinguish the dated publication review from subsequent Windows verification.
 
-## Unreleased - Native Windows installation
+### Native Windows installation
 
 - Add `install.ps1` and shared Python installation steps with platform-specific virtual-environment paths. Preserve the seven setup checks and exit codes 10-15.
 - Print client configurations that launch the installed Python module directly, without Bash, and report the correct macOS/Windows Claude configuration locations.
 - Use the Windows Proactor event loop for native MCP pipes, subprocesses, and worker-thread wakeups; retain the Unix self-pipe workaround.
 - Make the post-install smoke test launch native Python and add Windows/macOS/Linux installer CI plus a thread/subprocess regression check.
 
-## Unreleased — publication security review
+### Publication security review
 
 - Close the DNS-rebinding window by validating and pinning the destination at
   the TCP connection boundary while preserving the original HTTP Host and TLS
@@ -117,7 +119,7 @@ variables where it is safe to do so.
   finding (F1 SSRF deny-list, F2 inline env rejection, F3 history cap,
   F4 per-call request cap, F6 report scope, F7 error-code stability).
 
-## Unreleased - Target fingerprint profiles
+### Target fingerprint profiles
 
 - Add `get_fingerprint_profile` as the twelfth MCP tool, preserving all existing tool schemas, prompt catalogs, and scanner scoring.
 - Generate a bounded fresh scan (six requests by default), optionally selecting stable fingerprint template IDs and guarding the catalog revision.
@@ -125,28 +127,28 @@ variables where it is safe to do so.
 - Save profiles with complete probe evidence and stable result links; retrieve/export them through the existing report tools without probing again.
 - Validate the selected requests before HTTP delivery, retain snapshot isolation, and redact credentials before shortening profile excerpts.
 
-## Unreleased - Execute one catalog template
+### Execute one catalog template
 
 - Add `execute_attack_template` as the eleventh MCP tool, selecting one enabled public entry by stable ID with an optional catalog revision guard.
 - Reuse the existing engines, target configuration, compatibility checks, scoring, and full-evidence recorder. Remote entries make one request; mutation entries perform one local mutation.
 - Preserve duplicate names, skip incompatible scenarios without a target attempt, and reject disabled/unknown/auxiliary IDs before delivery.
 - Save selected template provenance, expose a run ID for export, and include results in current-session statistics. Existing tool schemas and catalog entries remain unchanged.
 
-## Unreleased - Target-compatible template discovery
+### Target-compatible template discovery
 
 - Add `get_compatible_templates` as the tenth MCP tool; preserve all existing tool schemas and catalog content.
 - Check saved/inline target definitions, rendered requests, response mappings, and available function schemas locally using the same builders and checks as execution.
 - Return compatible public entries with filters and pagination, or include incompatible entries with safe reasons. Label local mutation separately.
 - Keep discovery free of target requests and saved research runs; retain credential-origin restrictions and lossless template content.
 
-## Unreleased - Attack template discovery
+### Attack template discovery
 
 - Add `list_attack_templates` as a ninth MCP tool, preserving the original eight tools and their schemas.
 - Browse the published SQLite catalog by module, category membership, search text, or stable ID, with pagination and optional full content.
 - Optionally include auxiliary and disabled technique entries; preserve duplicate names and exceptional Unicode.
 - Listing never contacts a target or creates a saved research run. New publications appear on the next call; an optional revision guard protects pagination.
 
-## Unreleased - Saved reports and exports
+### Saved reports and exports
 
 - Automatically archive research runs, full normalized evidence, and provenance in a separate SQLite report database.
 - Preserve the eight-tool interface; extend `get_attack_report` with saved views, paginated listing, JSON/Markdown/HTML exports, and bounded file reads.
@@ -155,7 +157,7 @@ variables where it is safe to do so.
 - Redact configured credentials, exclude transport configuration, and render untrusted evidence literally.
 - Keep saved report access available when the prompt catalog is unavailable. Existing current-session report behavior and catalog content remain unchanged.
 
-## Unreleased — SQLite prompt catalogs and automatic setup
+### SQLite prompt catalogs and automatic setup
 
 - Replace PostgreSQL and managed Docker provisioning with Python's built-in SQLite backend. New users receive a local database, migrations, and all 496 catalog resources automatically on first MCP launch.
 - Use a per-user application data file by default; add `ANTICELLS_RED_MCP_DATABASE_PATH` and retain optional state-directory and manual-initialization settings.
@@ -165,7 +167,7 @@ variables where it is safe to do so.
 - Remove the Psycopg dependency and Compose setup. Test real SQLite storage, simultaneous initialization/publication, rollback, outage behavior, backup/restore, and MCP stdio without a database server.
 - Keep native Windows launcher/event-loop changes separate.
 
-## Unreleased — Configurable target requests
+### Configurable target requests
 
 - Add saved and inline `target` definitions and `target_variables` to the five endpoint tools, including background loops; preserve existing `target_url` calls.
 - Load explicitly selected profiles and environment files without automatic discovery or changes to the process environment.
@@ -176,7 +178,7 @@ variables where it is safe to do so.
 - Add target examples, setup and migration documentation, mocked transport tests, and MCP protocol coverage. Preserve all eight tools and the original 194 catalog entries.
 - Keep the existing native Windows stdio launcher/event-loop issue separate from this change.
 
-## Unreleased — anticells_red_mcp rename
+### anticells_red_mcp rename
 
 - Use `anticells_red_mcp` for the package, import namespace, console command, MCP server identity, client configuration, logging, HTTP user agents, and documentation.
 - Rename and update the banner assets and point project links to this repository.

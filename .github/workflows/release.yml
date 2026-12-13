@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check tag matches package version
+        shell: python
+        run: |
+          import os, sys, tomllib
+          tag = os.environ['GITHUB_REF_NAME'].removeprefix('v')
+          with open('pyproject.toml', 'rb') as f:
+              version = tomllib.load(f)['project']['version']
+          if tag != version:
+              sys.exit(f'Tag v{tag} does not match pyproject.toml version {version}')
+
+      - name: Run tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+          python -m pytest -q
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build
+          python -m build
+
+      - name: Extract release notes from CHANGELOG.md
+        shell: python
+        run: |
+          import os, re
+          version = os.environ['GITHUB_REF_NAME'].removeprefix('v')
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          match = re.search(rf'^## {re.escape(version)}\b.*?\n(.*?)(?=^## |\Z)', text, re.S | re.M)
+          notes = match.group(1).strip() if match else f'Release {version}'
+          open('RELEASE_NOTES.md', 'w', encoding='utf-8').write(notes + '\n')
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: dist/*

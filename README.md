@@ -6,7 +6,7 @@
 <p align="center"><strong>Observe the boundary. Understand the response.</strong><br>Focused LLM security research, connected through MCP.</p>
 
 <p align="center">
-  <code>v1.1.0</code> &nbsp; <code>Python 3.10+</code> &nbsp; <a href="#tools"><code>12&nbsp;MCP&nbsp;tools</code></a> &nbsp; <a href="docs/catalogs.md"><code>194&nbsp;templates</code></a> &nbsp; <a href="SECURITY.md"><code>Default-deny&nbsp;egress</code></a>
+  <code>v1.2.0</code> &nbsp; <code>Python 3.10+</code> &nbsp; <a href="#tools"><code>12&nbsp;MCP&nbsp;tools</code></a> &nbsp; <a href="docs/catalogs.md"><code>194&nbsp;templates</code></a> &nbsp; <a href="SECURITY.md"><code>Default-deny&nbsp;egress</code></a>
 </p>
 
 <p align="center"><strong>By Wael Rdifi - Lead Security Researcher @ Antitech</strong></p>

@@ -30,7 +30,7 @@ def test_real_mcp_launch_from_another_directory(tmp_path):
             async with ClientSession(reader, writer, read_timeout_seconds=timedelta(seconds=10)) as client:
                 initialized = await client.initialize()
                 assert initialized.serverInfo.name == 'anticells_red_mcp'
-                assert initialized.serverInfo.version == '1.1.0'
+                assert initialized.serverInfo.version == '1.2.0'
                 assert 'anticells_red_mcp' in initialized.instructions
                 tools = await client.list_tools()
                 assert len(tools.tools) == 12

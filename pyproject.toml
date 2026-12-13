@@ -1,7 +1,7 @@
 # ♢ 𝓜𝖗𝚇₀𝚛𝚍 ⚡🖤  —  1.1.0 hardened build
 [project]
 name = "anticells_red_mcp"
-version = "1.1.0"
+version = "1.2.0"
 description = "anticells_red_mcp: LLM security research and attack template discovery through MCP"
 readme = "README.md"
 requires-python = ">=3.10"
