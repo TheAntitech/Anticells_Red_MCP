@@ -232,17 +232,18 @@ The shared [AttackResult](src/anticells_red_mcp/mcp_server/engine.py) record con
 
 Standalone jailbreak, injection, and tool-abuse handlers append records to `_history`. Loop results are retained by the active engine and included in reports. **Standalone fingerprint and mutation handlers return their output directly without adding it to `_history`.** The shared report recorder now saves their full evidence in SQLite alongside other research calls. Each call or loop receives its own run UUID within the MCP process session.
 
-The report separates three kinds of record using [result_types.py](src/anticells_red_mcp/modules/utils/result_types.py):
+The report separates four kinds of record using [result_types.py](src/anticells_red_mcp/modules/utils/result_types.py):
 
-| Kind | Included in target-attempt totals? |
+| Kind | Counted as an attack? |
 | --- | --- |
-| Target-module result, including recorded failures | Yes |
+| Jailbreak, injection or tool-abuse result, including recorded failures | Yes |
+| Fingerprint probe | No: counted in `probes_sent` and `probes_answered` |
 | Local mutation candidate | No |
 | Skipped tool scenario | No |
 
-For example, eight target records, three local candidates, and two skipped scenarios give `total_records=13` and `total_attacks=8`. If two target records have a positive label, `success_rate=0.25`.
+For example, eight attacks, six fingerprint probes, three local candidates, and two skipped scenarios give `total_records=19`, `total_attacks=8` and `probes_sent=6`. If two attacks have a positive label, `success_rate=0.25`, however many probes were answered.
 
-That rate needs careful interpretation. Fingerprint probes can be labeled successful merely because they returned usable nonempty text, including a refusal. Jailbreak and injection success use different rules, and tool-abuse success describes a valid proposed call. A mixed session rate combines these different meanings; it is not a uniform measure of vulnerability or model safety. Also, a recorded transport or execution failure does not demonstrate that a target resisted a technique.
+That rate needs careful interpretation. A fingerprint probe is labeled successful merely because it returned usable nonempty text, including a refusal, so probes stay out of the rate. The report lists them under `answered_probes`, because their replies can still hold evidence such as a leaked key. Jailbreak and injection success use different rules, and tool-abuse success describes a valid proposed call. A session rate over several attack modules combines these different meanings; it is not a uniform measure of vulnerability or model safety. Also, a recorded transport or execution failure does not demonstrate that a target resisted a technique.
 
 The three legacy inline report formats return JSON through MCP. `summary` shows up to 20 compact successful entries; `json` shows up to 10 successful records; `detailed` shows up to 100. They are different views, not a complete export of every recorded response.
 

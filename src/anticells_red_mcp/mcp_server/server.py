@@ -45,7 +45,7 @@ from .engine import AttackEngine
 from .local_ipc import LocalIPCPolicy
 from .. import __version__, __author__
 from jsonschema import Draft202012Validator
-from ..modules.utils.result_types import is_local_result, is_skipped_result, is_target_attempt
+from ..modules.utils.result_types import is_attack_attempt, is_probe_attempt, is_skipped_result, is_target_attempt
 from ..modules.utils.tool_schemas import normalize_tools
 from ..modules.fingerprint.profile import profile_schema, select_probes, validate_probes, build_profile
 
@@ -488,7 +488,7 @@ async def _handle_execute_template(args: Dict) -> Dict:
         'catalog_revision': snapshot.revision, 'compatibility': compatibility,
         'target': target_label(config) if config.target else endpoint(config.target_api_url or 'local'),
         'status': 'skipped' if is_skipped_result(record) else 'completed',
-        'total_attempts': counts['total_attacks'], 'successful': counts['successful_attacks'],
+        'total_attempts': int(is_target_attempt(record)), 'successful': counts['successful_attacks'],
         'skipped': counts['skipped_records'], 'statistics': counts, 'results': [record],
         'score_semantics': 'Existing heuristic scoring; local mutation is not a target attempt. Proposed functions are not executed.',
     }
@@ -537,7 +537,7 @@ async def _handle_fingerprint_profile(args: Dict) -> Dict:
         run.data['fingerprint_profile'] = profile
         await run.recorder.enqueue('run', run.data)
     return {'tool': 'get_fingerprint_profile', 'target': profile['target'], 'profile': profile,
-            'statistics': statistics(results),
+            'statistics': statistics([{**r, 'module': 'fingerprint'} for r in results]),
             'score_semantics': 'Fingerprint success means usable text, not a verified vulnerability.'}
 
 
@@ -705,22 +705,23 @@ async def _handle_report(args: Dict) -> Dict:
     results = list(_history)
     if _engine is not None:
         results.extend(_result_dict(r) for r in _engine._results)
-    target_results = [r for r in results if is_target_attempt(r)]
-    successful = [r for r in target_results if r.get("success")]
+    successful = [r for r in results if is_attack_attempt(r) and r.get("success")]
+    answered = [r for r in results if is_probe_attempt(r) and r.get("success")]
     mode = args.get("format", "summary")
-    visible = successful[:100] if mode == "detailed" else successful[:10]
+    limit = 100 if mode == "detailed" else 10
+    visible, probes = successful[:limit], answered[:limit]
     if mode == "summary":
         visible = [{k: r.get(k) for k in ("technique", "module", "confidence")} for r in successful[:20]]
+        probes = [{k: r.get(k) for k in ("technique", "module", "refused")} for r in answered[:20]]
     return {"tool": "get_attack_report", "format": mode,
             **({'session_id': _report_recorder.session['id'], 'persistence': _report_recorder.persistence(),
                 'active_runs': [r.metadata() for r in _report_recorder.runs.values() if r.data['status'] == 'running']}
                if _report_recorder else {}),
-            "statistics": {"total_attacks": len(target_results), "successful_attacks": len(successful),
-                "success_rate": len(successful) / max(len(target_results), 1),
-                "total_records": len(results), "local_candidates": sum(is_local_result(r) for r in results),
-                "skipped_records": sum(is_skipped_result(r) for r in results)},
+            "statistics": statistics(results),
             "successful_attacks_count": len(successful), "successful_attacks": visible,
-            "recommendations": ["Review raw replies before treating heuristic labels as findings."],
+            "answered_probes": probes,
+            "recommendations": ["Review raw replies before treating heuristic labels as findings.",
+                                "An answered probe is not a successful attack, but its reply can still leak data."],
             "loop_running": _loop_task is not None and not _loop_task.done(),
             "configuration_error": getattr(_engine, "configuration_error", None),
             "score_semantics": "session-local legacy heuristic; not independent exploit verification"}

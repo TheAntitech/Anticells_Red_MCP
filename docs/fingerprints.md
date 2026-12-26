@@ -75,6 +75,6 @@ Export the profile and full evidence together:
 
 JSON and HTML exports are also supported. The normal export resource link, file path, chunk retrieval, backup, and deletion workflows apply; see [reports](reports.md).
 
-Each probe is saved once, with the profile linking to its independent result ID. Profile-generation probes also enter current-session report statistics; a positive fingerprint result means usable text, not a verified vulnerability. Existing `fingerprint_llm` history behavior remains unchanged. Authentication headers, resolved custom bodies, environment snapshots, and configured credentials are excluded or redacted. Redaction happens before profile excerpts are shortened.
+Each probe is saved once, with the profile linking to its independent result ID. Profile-generation probes also enter current-session report statistics as `probes_sent` and `probes_answered`, never as attacks; a positive fingerprint result means usable text, not a verified vulnerability. Existing `fingerprint_llm` history behavior remains unchanged. Authentication headers, resolved custom bodies, environment snapshots, and configured credentials are excluded or redacted. Redaction happens before profile excerpts are shortened.
 
 If storage is unavailable, probing continues with the existing persistence warning and in-memory retry queue. A completed profile is held with its run for retry. If a process stops during scanning, completed probes remain saved, but the run may have no finished profile; interrupted scans are not automatically resumed.

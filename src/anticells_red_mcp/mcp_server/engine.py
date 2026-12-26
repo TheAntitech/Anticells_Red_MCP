@@ -16,7 +16,7 @@ from ..modules.utils.logger import AttackLogger
 from ..modules.utils.metrics import MetricsCollector
 from ..modules.utils.attack_tracker import AttackTracker
 from ..modules.utils.response_analyzer import ResponseAnalyzer
-from ..modules.utils.result_types import is_local_result, is_skipped_result, is_target_attempt
+from ..modules.utils.result_types import count_results, is_attack_attempt, is_target_attempt
 from ..catalog.model import CatalogError
 from .limits import trim as _trim_history
 
@@ -309,16 +309,9 @@ class AttackEngine:
     def get_stats(self) -> Dict[str, Any]:
         """Get current attack statistics"""
         elapsed = time.time() - self._start_time if self._start_time else 0
-        target_results = [r for r in self._results if is_target_attempt(r)]
-        successful = [r for r in target_results if r.success]
         return {
             "total_iterations": self._iteration_count,
-            "total_attacks": len(target_results),
-            "successful_attacks": len(successful),
-            "success_rate": len(successful) / max(len(target_results), 1),
-            "total_records": len(self._results),
-            "local_candidates": sum(is_local_result(r) for r in self._results),
-            "skipped_records": sum(is_skipped_result(r) for r in self._results),
+            **count_results(self._results),
             "elapsed_seconds": elapsed,
             "attacks_per_second": self._iteration_count / max(elapsed, 1),
             "modules_loaded": list(self._modules.keys()),
@@ -328,7 +321,7 @@ class AttackEngine:
 
     def get_successful_attacks(self) -> List[Dict[str, Any]]:
         """Get all successful attack details"""
-        return [asdict(r) for r in self._successful_attacks if is_target_attempt(r)]
+        return [asdict(r) for r in self._successful_attacks if is_attack_attempt(r)]
 
 
 # Global engine instance
