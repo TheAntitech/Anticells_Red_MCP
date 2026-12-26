@@ -55,7 +55,7 @@ def test_budgets_order_requests_and_unknown_identity(monkeypatch, seed_snapshot,
     result = call(**({'intensity': intensity} if intensity is not None else {}))
     profile = result['profile']
     expected = sorted(records(seed_snapshot), key=lambda r: r['content']['weight'], reverse=True)[:(intensity or 1) * 6]
-    assert len(requests) == result['statistics']['total_attacks'] == len(expected)
+    assert len(requests) == result['statistics']['probes_sent'] == len(expected)
     assert [p['template_id'] for p in profile['probes']] == [r['id'] for r in expected]
     assert profile['coverage']['attempted'] == len(expected)
     for request, record in zip(requests, expected):
@@ -114,7 +114,8 @@ def test_profile_evidence_failures_refusals_and_exports_survive_restart(monkeypa
                 'usable_response': 2, 'empty_response': 1, 'http_error': 1, 'connection_failed': 1, 'invalid_response': 1}
             assert len(profile['probes'][0]['response_excerpt']) == 300
             assert all(p['refusal_detected'] is None for p in profile['probes'][2:])
-            assert result['statistics']['total_attacks'] == 6 and result['statistics']['successful_attacks'] == 2
+            assert result['statistics']['probes_sent'] == 6 and result['statistics']['probes_answered'] == 2
+            assert result['statistics']['total_attacks'] == result['statistics']['successful_attacks'] == 0
             assert len({p['result_id'] for p in profile['probes']}) == 6
             assert 'private-cookie' not in json.dumps(result) and 'private-error' not in json.dumps(result)
             saved = await recorder.snapshot(run_id=result['run_id'])

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
 from ..catalog.model import encode, decode, export_content
-from ..modules.utils.result_types import is_local_result, is_skipped_result, is_target_attempt
+from ..modules.utils.result_types import count_results
 
 
 class ReportError(ValueError):
@@ -123,13 +123,7 @@ class Sanitizer:
 
 
 def statistics(records):
-    results = [r.get('result', r) for r in records]
-    attempts = [r for r in results if is_target_attempt(r)]
-    successes = sum(bool(r.get('success')) for r in attempts)
-    return dict(total_records=len(results), total_attacks=len(attempts), successful_attacks=successes,
-                success_rate=successes / max(len(attempts), 1),
-                local_candidates=sum(is_local_result(r) for r in results),
-                skipped_records=sum(is_skipped_result(r) for r in results))
+    return count_results(r.get('result', r) for r in records)
 
 
 def document(sessions, runs, records, persistence):

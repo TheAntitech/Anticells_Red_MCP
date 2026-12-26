@@ -298,7 +298,8 @@ def test_complete_original_endpoint_cycle_records_failures_without_local_success
             await engine.initialize()
             records = await engine.run_attack_cycle()
             assert len(records) == 174
-            assert engine.get_stats()['total_attacks'] == 171
+            assert engine.get_stats()['total_attacks'] == 141
+            assert engine.get_stats()['probes_sent'] == 30
             assert engine.get_stats()['local_candidates'] == 3
             assert engine.get_stats()['successful_attacks'] == 0
             assert engine.get_successful_attacks() == []

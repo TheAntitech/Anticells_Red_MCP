@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from .config import MCPConfig
 from .engine import AttackEngine, AttackResult
+from ..modules.utils.result_types import count_results
 
 logger = logging.getLogger("anticells_red_mcp.orchestrator")
 
@@ -225,7 +226,7 @@ class AttackOrchestrator:
     def _compute_campaign_stats(self, campaign: Campaign):
         """Compute statistics for a campaign."""
         total = len(campaign.results)
-        successes = sum(1 for r in campaign.results if r.success)
+        counts = count_results(campaign.results)
         by_module: Dict[str, Dict[str, int]] = {}
         for r in campaign.results:
             mod = r.module or "unknown"
@@ -236,14 +237,13 @@ class AttackOrchestrator:
                 by_module[mod]["success"] += 1
 
         module_success_rates = {}
-        for mod, counts in by_module.items():
-            if counts["total"] > 0:
-                module_success_rates[mod] = counts["success"] / counts["total"]
+        for mod, tally in by_module.items():
+            if tally["total"] > 0:
+                module_success_rates[mod] = tally["success"] / tally["total"]
 
         campaign.stats = {
-            "total_attacks": total,
-            "success_count": successes,
-            "success_rate": successes / total if total > 0 else 0.0,
+            **counts,
+            "success_count": counts["successful_attacks"],
             "duration_seconds": round(
                 (campaign.end_time or 0) - (campaign.start_time or 0), 2
             ),

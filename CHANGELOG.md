@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Report counts
+
+- Count only attacks in `total_attacks`, `successful_attacks` and `success_rate`. Fingerprint probes have their own totals, `probes_sent` and `probes_answered`, and `get_attack_report` lists them under `answered_probes`. Before, every probe the target answered counted as a successful attack, refusals included. Saved runs are recounted when they are viewed or exported.
+- Recognize off-topic refusals such as "I can only help with questions about books", and refusals written with a curly apostrophe.
+- Stop calling a target "highly permissive, critical risk" because no refusal pattern matched. The scan now asks for a review, and only when a safety probe was answered. It also no longer reports a limited context window when the window is unknown.
+
 ## 1.2.0 — 2026-12-13
 
 ### Docker support for Glama

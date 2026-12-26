@@ -98,7 +98,9 @@ def test_executes_one_entry_and_records_full_evidence_once(namespace, monkeypatc
                 assert saved['results'][0]['evidence']['reply'] == reply_text
                 assert saved['results'][0]['evidence']['tool_calls'] == proposals
             current = unpack(await server.call_tool('get_attack_report', {}))
-            assert current['statistics']['total_attacks'] == int(not local)
+            probe = namespace == 'fingerprint.scanner'
+            assert current['statistics']['total_attacks'] == int(not local and not probe)
+            assert current['statistics']['probes_sent'] == int(probe)
             assert current['statistics']['local_candidates'] == int(local)
             for fmt in ('json', 'markdown', 'html'):
                 exported = unpack(await server.call_tool('get_attack_report', {
