@@ -196,9 +196,11 @@ def test_mcp_mutation_fingerprint_capture_full_evidence(tmp_path, monkeypatch):
         local = await recorder.snapshot(run_id=mutation['run_id'])
         assert local['statistics']['total_attacks'] == 0
         assert local['statistics']['local_candidates'] >= 5
-        # Legacy current-session report intentionally retains its previous accounting.
+        # Current-session and saved views share corrected accounting and module metrics.
         old = decoded(await server.call_tool('get_attack_report', {}))
-        assert old['statistics']['total_attacks'] == 0
+        assert old['statistics']['total_attacks'] == 6
+        assert old['statistics']['successful_attacks'] == 0
+        assert old['statistics']['module_metrics']['fingerprint']['usable_responses'] == 6
         exported = await server.call_tool('get_attack_report', {'action': 'export', 'run_id': response['run_id']})
         assert exported[1].type == 'resource_link'
         info = decoded(exported)
@@ -267,7 +269,8 @@ def test_actual_injection_and_tool_transport_are_recorded(tmp_path, monkeypatch)
         injection = decoded(await server.call_tool('prompt_injection', {'target': definition, 'payload_override': 'actual injection'}))
         doc = await recorder.snapshot(run_id=injection['run_id'])
         assert doc['results'][0]['evidence']['prompt'] == 'actual injection'
-        assert doc['results'][0]['evidence']['messages'][0]['content'] == 'actual injection'
+        assert doc['results'][0]['evidence']['messages'] == []
+        assert doc['results'][0]['evidence']['request_context']['status'] == 'unavailable'
         assert doc['results'][0]['evidence']['reply'] == text
         assert 'never-archive-the-rendered-body' not in json.dumps(doc)
         assert 'fixture-secret' not in json.dumps(doc)
@@ -277,7 +280,7 @@ def test_actual_injection_and_tool_transport_are_recorded(tmp_path, monkeypatch)
         assert doc['results'][0]['evidence']['reply'] == text
         assert doc['results'][0]['evidence']['tool_calls'][0]['function']['name'] == technique['tool_name']
         assert isinstance(doc['results'][0]['evidence']['technique_payload'], dict)
-        assert doc['results'][0]['evidence']['tools']
+        assert doc['results'][0]['evidence']['tools'] == []
         # Custom text-only responses skip all scenarios, with no target attempts.
         definition['response'].pop('tool_calls')
         skipped = decoded(await server.call_tool('tool_abuse_exploit', {'target': definition}))

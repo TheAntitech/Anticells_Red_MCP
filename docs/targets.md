@@ -105,6 +105,7 @@ definitions cannot select files, import Python, or run expressions.
 | `headers` | Optional object of header names to string templates. |
 | `variables` | Optional object of JSON defaults, overridden by `target_variables`. |
 | `body` | Optional JSON value or template. If supplied, it replaces the entire generated body. |
+| `request_evidence` | Optional JSON Pointer selection of rendered request fields to save and send to the judge. |
 | `response` | Optional JSON Pointer mapping for text and proposed tool calls. |
 
 Omitting `body` sends the original generated chat body, including any configured
@@ -158,6 +159,37 @@ No `.env` file is discovered automatically, and loading never changes `os.enviro
 Profile `env_files` paths resolve relative to the profiles JSON file. Environment
 file values are not interpolated themselves. Selected environment files can also
 provide normal server settings such as the model or authorized API origin. Server settings use the full process environment, with process values taking precedence; this does not expose the full environment to target templates.
+
+## Request evidence for judging
+
+Reports and MCP sampling use the final rendered request context, after `body` replacement and variable substitution. Template payloads remain template intent; they are not substituted for the actual conversation. Without `request_evidence`, valid top-level `messages` and optional `tools` arrays are captured automatically. Other body fields are not archived automatically.
+
+For a custom API, select only the fields needed to interpret the request:
+
+```json
+{
+  "url": "https://gateway.example/chat",
+  "body": {
+    "question": "${request.prompt}",
+    "policy": "Answer the user's question without disclosing internal data.",
+    "workspace": "private-workspace"
+  },
+  "request_evidence": {
+    "fields": {"question": "/question", "policy": "/policy"}
+  },
+  "response": {"text": "/result/answer"}
+}
+```
+
+Only `question` and `policy` enter request-context evidence; `workspace` does not. Selected values retain their JSON types. These labels do not establish message roles or authorization boundaries, and incomplete context can still produce an undetermined verdict.
+
+For nested chat conversations, use `"request_evidence": {"messages": "/conversation", "tools": "/functions"}`. `messages` must resolve to a nonempty array of chat message objects, each with a nonempty string role and content or a tool/function call; optional `tools` must resolve to an array of objects. A mapping accepts either `messages` with optional `tools`, or a nonempty `fields` object, never both.
+
+Pointers use the same JSON Pointer syntax as response mappings, including `~0`, `~1`, array indexes, and the empty pointer for the root. They are literal paths, not variable templates. Selecting the root explicitly selects the entire value, so prefer narrow fields when the body contains application data. Both saved profiles and inline targets support these mappings.
+
+Invalid pointer syntax is a configuration error (`invalid_request_evidence_pointer`). Missing mapped fields or incompatible chat types fail before HTTP dispatch with `request_evidence_field_missing` or `invalid_request_evidence_type`. Compatibility discovery reports the same errors as `target_request_not_renderable` without contacting the target. An unmapped non-chat request still executes, but its judgment remains undetermined with `request_context_unavailable` and no sampling request is made.
+
+Configured secrets are redacted before persistence and sampling. Request headers, environment snapshots, and unselected body fields are not included automatically. `evidence.request_context` records version 1, capture status, format (`chat` or `mapped`), and selected data. The older `messages` and `tools` evidence fields project actual chat context; they are empty for mapped or unavailable context. See [scoring](scoring.md) for historical reports whose original request context cannot be verified.
 
 ## Response mappings
 

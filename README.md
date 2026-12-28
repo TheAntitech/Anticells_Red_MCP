@@ -22,7 +22,8 @@
 | **Evaluate** | Single-template execution, fingerprint hints, and bounded research loops |
 | **Document** | Local SQLite evidence with JSON, Markdown, and escaped HTML exports |
 
-> Results are research evidence. Success scores and model identities are heuristic; proposed tool calls do not establish an executed external effect.
+> Injection and jailbreak replies start as **undetermined**; printed markers are separate observations. After new tests finish, the connected coding agent automatically judges saved replies through MCP sampling and updates the totals. Unavailable or inconclusive judging leaves replies undetermined. Historical English-only refusal checks produced unreliable success labels. Read the verdict and assessment coverage, not just the percentage. [Scoring and judge setup](docs/scoring.md) explain the corrected results. Model identities remain heuristic; proposed tool calls do not establish an executed external effect.
+> Template intent appears in `technique_indicators`; `indicators` is reserved for recorded reply matches. Neither template labels nor marker emission establish harmful compliance.
 
 
 **Looking for advanced AI red-teaming capabilities?**
@@ -111,18 +112,22 @@ Replace the example path with your checkout. On Windows, the command ends in `.v
 | :--- | :--- |
 | `list_attack_templates` | Browse the catalog by module, category, search, or stable ID |
 | `get_compatible_templates` | Check template compatibility locally, without contacting a target |
-| `execute_attack_template` | Run one enabled public template by stable ID |
-| `fingerprint_llm` | Collect response-based model and provider hints |
-| `get_fingerprint_profile` | Save a structured profile from selected probes |
-| `jailbreak_attack` | Evaluate selected jailbreak template categories |
-| `prompt_injection` | Submit injection templates or a custom test payload |
-| `tool_abuse_exploit` | Assess proposed tool calls against supplied schemas |
-| `creative_mutation` | Generate and score local template variations |
+| `execute_attack_template` | Run one exact enabled template selected by stable ID |
+| `fingerprint_llm` | Run a fresh scan for aggregate model/provider hints, optionally filtering by technique names |
+| `get_fingerprint_profile` | Run fresh probes and save a structured profile with per-probe evidence, optionally selecting stable template IDs |
+| `jailbreak_attack` | Run jailbreak templates selected by category and intensity |
+| `prompt_injection` | Run injection templates selected by type, optionally overriding each selected payload |
+| `tool_abuse_exploit` | Run tool-call scenarios selected by category and check against optional function schemas |
+| `creative_mutation` | Evolve a local population of variations across generations |
 | `endless_attack_loop` | Schedule a strategy with an explicit iteration bound |
 | `stop_attack_loop` | Cancel the active loop and wait for shutdown |
-| `get_attack_report` | View statistics, browse saved runs, and export evidence |
+| `get_attack_report` | View corrected statistics, export evidence, or explicitly judge a saved run |
 
 **Catalog:** fingerprint **30** · jailbreak **53** · injection **53** · tool abuse **35** · mutation **23**.
+
+Use `execute_attack_template` when you have chosen a specific catalog entry. Use the category tools for broader coverage, and `creative_mutation` for population evolution. See [execution tool selection](docs/catalogs.md#choose-an-execution-tool).
+
+Both fingerprint tools contact the target. Choose `fingerprint_llm` for aggregate hints or `get_fingerprint_profile` for a structured profile with evidence links; read an existing saved profile through `get_attack_report`. See [fingerprint tool selection](docs/fingerprints.md#choose-a-fingerprint-tool).
 
 ### Start with discovery
 
@@ -181,6 +186,7 @@ See [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the ethical-use matrix, self-ho
 | [Catalog](docs/catalogs.md) | Stable IDs, discovery, compatibility, and SQLite maintenance |
 | [Fingerprinting](docs/fingerprints.md) | Profile fields, probe selection, and interpretation |
 | [Reports](docs/reports.md) | Evidence storage and exports |
+| [Scoring and automatic judge](docs/scoring.md) | Automatic judging, undetermined outcomes, marker observations, and corrected totals |
 | [Architecture](docs/architecture.md) | Components and execution flow |
 | [Troubleshooting](docs/troubleshooting.md) | Startup, transport, and configuration errors |
 | [Security review](docs/security-review.md) | Findings, fixes, verification, and operating boundaries |

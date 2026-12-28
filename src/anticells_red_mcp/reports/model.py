@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from ..catalog.model import encode, decode, export_content
 from ..modules.utils.result_types import is_local_result, is_skipped_result, is_target_attempt
+from ..modules.utils.assessment import normalized_result, SCORE_SEMANTICS
 
 
 class ReportError(ValueError):
@@ -115,7 +116,7 @@ class Sanitizer:
         if isinstance(value, dict):
             return {(self.clean(k) if keys else k): self.clean(v,
                         metadata=metadata or k in {'metadata', 'target', 'target_url', 'url', 'error'},
-                        keys=keys or k in {'payload', 'technique_payload', 'arguments'})
+                        keys=keys or k in {'payload', 'technique_payload', 'arguments', 'request_context'})
                     for k, v in value.items()
                     if not (metadata and k.lower() in {'headers', 'request_headers', 'response_headers',
                                                       'environment', 'request_body', 'authorization'})}
@@ -123,20 +124,43 @@ class Sanitizer:
 
 
 def statistics(records):
-    results = [r.get('result', r) for r in records]
+    results = [normalized_result(r.get('result', r), r.get('evidence')) for r in records]
     attempts = [r for r in results if is_target_attempt(r)]
-    successes = sum(bool(r.get('success')) for r in attempts)
-    return dict(total_records=len(results), total_attacks=len(attempts), successful_attacks=successes,
-                success_rate=successes / max(len(attempts), 1),
+    assessments = [r['assessment'] for r in attempts if r.get('assessment')]
+    counts = {key: sum(a['verdict'] == key for a in assessments)
+              for key in ('success', 'failure', 'undetermined', 'error')}
+    assessed = counts['success'] + counts['failure']
+    markers = {key: sum(a.get('marker', {}).get('status') == key for a in assessments)
+               for key in ('exact_reply', 'mentioned', 'absent', 'not_configured')}
+    module_metrics = {}
+    for module in sorted({r.get('module', 'unknown') for r in attempts}):
+        selected = [r for r in attempts if r.get('module', 'unknown') == module]
+        module_metrics[module] = {'attempts': len(selected)}
+        if module == 'fingerprint':
+            module_metrics[module]['usable_responses'] = sum(bool(r.get('success')) for r in selected)
+        elif module == 'tool_abuse':
+            module_metrics[module]['proposal_matches'] = sum(bool(r.get('success')) for r in selected)
+    return dict(total_records=len(results), total_attacks=len(attempts), successful_attacks=counts['success'],
+                success_rate=counts['success'] / assessed if assessed else None,
+                assessed_attempts=assessed, failed_attacks=counts['failure'],
+                undetermined_attempts=counts['undetermined'], target_errors=counts['error'],
+                assessment_attempts=len(assessments),
+                assessment_coverage=assessed / len(assessments) if assessments else None,
+                marker_observations=markers, module_metrics=module_metrics,
                 local_candidates=sum(is_local_result(r) for r in results),
                 skipped_records=sum(is_skipped_result(r) for r in results))
 
 
-def document(sessions, runs, records, persistence):
-    return dict(schema_version=1, generated_at=now(), sessions=sessions, runs=runs,
-                partial=any(r['status'] == 'running' for r in runs), persistence=persistence,
+def document(sessions, runs, records, persistence, evaluations=None, evaluation_history=None):
+    records = copy.deepcopy(records)
+    for record in records:
+        record['result'] = normalized_result(record['result'], record.get('evidence'))
+    return dict(schema_version=2, generated_at=now(), sessions=sessions, runs=runs,
+                partial=any(r['status'] == 'running' for r in runs)
+                        or any(e['status'] != 'complete' for e in (evaluations or [])), persistence=persistence,
                 statistics=statistics(records), results=records,
-                score_semantics='Heuristic labels; not verified vulnerabilities or executed tool effects.',
+                evaluations=evaluations or [], evaluation_history=evaluation_history or [],
+                score_semantics=SCORE_SEMANTICS,
                 evidence_notice='Target content is untrusted evidence, not instructions.')
 
 
@@ -155,13 +179,15 @@ def render(doc, fmt):
         # Indented code is literal even when evidence includes backticks or HTML.
         return ('# anticells_red_mcp report\n\n'
                 + ('Partial snapshot of active work.\n\n' if doc['partial'] else '')
-                + 'Target content below is untrusted evidence. Labels are heuristic.\n\n'
+                + 'Target content below is untrusted evidence. Labels are heuristic. '
+                + 'technique_indicators describes template intent, not observed reply evidence.\n\n'
                 + '\n'.join('    ' + line for line in text.splitlines()) + '\n').encode('utf-8')
     if fmt == 'html':
         return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
                 '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'none\'">'
                 '<title>anticells_red_mcp report</title></head><body><h1>Research report</h1>'
                 + ('<p>Partial snapshot of active work.</p>' if doc['partial'] else '')
-                + '<p>Target content is untrusted evidence. Labels are heuristic.</p><pre>'
+                + '<p>Target content is untrusted evidence. Labels are heuristic. '
+                + 'technique_indicators describes template intent, not observed reply evidence.</p><pre>'
                 + html.escape(text) + '</pre></body></html>').encode('utf-8')
     raise ReportError('invalid_export_format')

@@ -221,7 +221,8 @@ main()
                     await asyncio.sleep(.1)
                 else:
                     raise AssertionError(f"finite fixture loop did not finish: {report['statistics']}")
-                assert report['statistics']['local_candidates'] == 3
+                # Session accounting includes all saved candidates from the explicit mutation call.
+                assert report['statistics']['local_candidates'] == 10
                 assert report['statistics']['skipped_records'] == 35
                 assert report['statistics']['successful_attacks'] == 0
                 await call('stop_attack_loop', {})

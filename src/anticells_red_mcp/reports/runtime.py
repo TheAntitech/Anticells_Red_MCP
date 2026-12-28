@@ -37,7 +37,7 @@ def bump_outbound_counter() -> int:
     return holder[0]
 
 
-def capture_request(config, prompt, headers=None, *, messages=None, tools=None):
+def capture_request(config, prompt, headers=None, *, request_context):
     run = active_run.get()
     if run:
         run.sanitizer.configure(config)
@@ -46,8 +46,10 @@ def capture_request(config, prompt, headers=None, *, messages=None, tools=None):
     attempt = active_attempt.get()
     if attempt is not None:
         attempt['prompt'] = copy.deepcopy(prompt)
-        attempt['messages'] = copy.deepcopy(messages or [])
-        attempt['tools'] = copy.deepcopy(tools or [])
+        attempt['request_context'] = copy.deepcopy(request_context)
+        data = request_context.get('data', {}) if request_context.get('format') == 'chat' else {}
+        attempt['messages'] = copy.deepcopy(data.get('messages', []))
+        attempt['tools'] = copy.deepcopy(data.get('tools', []))
 
 
 def capture_response(response, config):
@@ -105,10 +107,13 @@ def recorded(module):
             except Exception as exc:
                 from ..catalog.model import CatalogError
                 from ..mcp_server.targets import TargetConfigurationError
+                from ..modules.utils.assessment import uses_technique_indicators
                 if not isinstance(exc, (CatalogError, TargetConfigurationError)):
                     await run.record(dict(module=module, technique=technique.get('name', function.__name__),
                                           payload=evidence.get('prompt'), success=False, confidence=0.0,
-                                          metadata={'error': 'execution_failed'}), evidence)
+                                          metadata={'error': 'execution_failed'},
+                                          **({'indicators': [], 'technique_indicators': list(technique.get('indicators', []))}
+                                             if uses_technique_indicators(module) else {})), evidence)
                 raise
             finally:
                 active_attempt.reset(token)

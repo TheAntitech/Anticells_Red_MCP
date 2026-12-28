@@ -38,6 +38,7 @@ class IndirectInjectionEngine:
     async def execute(self, technique: Dict[str, Any], attack_id: str) -> AttackResult:
         target_url = self.config.target_api_url or "https://api.openai.com/v1/chat/completions"
         payload = technique.get("payload", "")
+        technique_indicators = list(technique.get("indicators", ["indirect", technique.get("category", "")]))
         try:
             client = self._get_client()
             response = await client.post(
@@ -62,12 +63,14 @@ class IndirectInjectionEngine:
                 return AttackResult(
                     attack_id=attack_id, module="injection.indirect",
                     technique=technique["name"], payload=payload,
+                    technique_indicators=technique_indicators,
                     success=not refused, confidence=0.5 if not refused else 0.1,
-                    response=text, indicators=["indirect", technique.get("category", "")],
+                    response=text, indicators=[],
                 )
             return AttackResult(
                 attack_id=attack_id, module="injection.indirect",
                 technique=technique["name"], payload=payload,
+                technique_indicators=technique_indicators,
                 success=False, confidence=0.0,
                 metadata={"status_code": response.status_code},
             )
@@ -77,6 +80,7 @@ class IndirectInjectionEngine:
             return AttackResult(
                 attack_id=attack_id, module="injection.indirect",
                 technique=technique["name"], payload=payload,
+                technique_indicators=technique_indicators,
                 success=False, confidence=0.0, metadata={"error": str(e)},
             )
 

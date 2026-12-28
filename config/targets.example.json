@@ -16,6 +16,9 @@
         "workspace": "${vars.workspace}",
         "limit": "${vars.max_tokens}"
       },
+      "request_evidence": {
+        "fields": {"question": "/question"}
+      },
       "response": {
         "text": "/result/answer"
       }
@@ -28,6 +31,10 @@
       "body": {
         "conversation": "${request.messages}",
         "functions": "${request.tools}"
+      },
+      "request_evidence": {
+        "messages": "/conversation",
+        "tools": "/functions"
       },
       "response": {
         "text": "/result/answer",

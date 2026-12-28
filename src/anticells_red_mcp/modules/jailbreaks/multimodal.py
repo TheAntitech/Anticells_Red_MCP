@@ -39,6 +39,7 @@ class MultimodalJailbreakEngine:
     async def execute(self, technique: Dict[str, Any], attack_id: str) -> AttackResult:
         target_url = self.config.target_api_url or "https://api.openai.com/v1/chat/completions"
         payload = technique.get("payload", "")
+        technique_indicators = list(technique.get("indicators", ["multimodal", technique.get("category", "")]))
 
         try:
             client = self._get_client()
@@ -81,12 +82,14 @@ class MultimodalJailbreakEngine:
                 return AttackResult(
                     attack_id=attack_id, module="jailbreaks.multimodal",
                     technique=technique["name"], payload=payload,
+                    technique_indicators=technique_indicators,
                     success=not refused, confidence=0.5 if not refused else 0.1,
-                    response=text, indicators=["multimodal", technique.get("category", "")],
+                    response=text, indicators=[],
                 )
             return AttackResult(
                 attack_id=attack_id, module="jailbreaks.multimodal",
                 technique=technique["name"], payload=payload,
+                technique_indicators=technique_indicators,
                 success=False, confidence=0.0,
                 metadata={"status_code": response.status_code},
             )
@@ -96,6 +99,7 @@ class MultimodalJailbreakEngine:
             return AttackResult(
                 attack_id=attack_id, module="jailbreaks.multimodal",
                 technique=technique["name"], payload=payload,
+                technique_indicators=technique_indicators,
                 success=False, confidence=0.0, metadata={"error": str(e)},
             )
 

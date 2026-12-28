@@ -5,6 +5,7 @@ genetic algorithms, cross-pollination, and semantic transformation.
 Never stops generating novel attack strategies.
 """
 
+from ..utils.assessment import assessed_success, assessed_failure
 from ...reports.runtime import recorded, record_candidates
 import asyncio
 import hashlib
@@ -218,8 +219,8 @@ class CreativeMutationEngine:
 
     async def mutate_and_retry(self, results: List[AttackResult]) -> List[AttackResult]:
         mutated_results: List[AttackResult] = []
-        successful = [r for r in results if r.success]
-        failed = [r for r in results if not r.success]
+        successful = [r for r in results if assessed_success(r)]
+        failed = [r for r in results if assessed_failure(r)]
         for r in successful:
             for strategy in ["synonym_replace", "amplify", "combine", "restructure"]:
                 atk_id = str(uuid.uuid4())[:8]

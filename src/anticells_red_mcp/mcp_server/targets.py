@@ -16,6 +16,7 @@ from dotenv.parser import parse_stream
 from jsonschema import Draft202012Validator
 
 from .endpoint_safety import EgressPolicyError, check_host
+from ..modules.utils.request_context import VERSION as REQUEST_CONTEXT_VERSION, chat_messages, tool_definitions
 
 
 class TargetConfigurationError(ValueError):
@@ -34,6 +35,15 @@ TARGET_SCHEMA = {
         "headers": {"type": "object", "additionalProperties": {"type": "string"}},
         "variables": {"type": "object"},
         "body": {},
+        "request_evidence": {
+            "oneOf": [
+                {"type": "object", "additionalProperties": False, "required": ["messages"],
+                 "properties": {"messages": {"type": "string"}, "tools": {"type": "string"}}},
+                {"type": "object", "additionalProperties": False, "required": ["fields"],
+                 "properties": {"fields": {"type": "object", "minProperties": 1,
+                                            "additionalProperties": {"type": "string"}}}},
+            ],
+        },
         "response": {
             "type": "object", "additionalProperties": False,
             "anyOf": [{"required": ["text"]}, {"required": ["tool_calls"]}],
@@ -101,6 +111,34 @@ def validate_definition(definition):
         _pointer_parts(response["text"])
     for pointer in response.get("tool_calls", {}).values():
         _pointer_parts(pointer)
+    mapping = definition.get('request_evidence', {})
+    for pointer in mapping.get('fields', mapping).values():
+        try:
+            _pointer_parts(pointer)
+        except TargetConfigurationError:
+            raise TargetConfigurationError('invalid_request_evidence_pointer') from None
+
+
+def request_context(body, mapping=None):
+    """Select approved fields only; an absent mapping never archives arbitrary JSON."""
+    base = {'version': REQUEST_CONTEXT_VERSION, 'status': 'captured'}
+    if mapping is not None:
+        try:
+            selected = {name: pointer_value(body, pointer)
+                        for name, pointer in mapping.get('fields', mapping).items()}
+        except (KeyError, IndexError, TypeError, TargetConfigurationError):
+            raise TargetConfigurationError('request_evidence_field_missing') from None
+        if 'fields' in mapping:
+            return {**base, 'format': 'mapped', 'data': {'fields': copy.deepcopy(selected)}}
+        if not chat_messages(selected['messages']) or not tool_definitions(selected.get('tools', [])):
+            raise TargetConfigurationError('invalid_request_evidence_type')
+    elif (isinstance(body, dict) and chat_messages(body.get('messages'))
+          and tool_definitions(body.get('tools', []))):
+        selected = {key: body[key] for key in ('messages', 'tools') if key in body}
+    else:
+        return {'version': REQUEST_CONTEXT_VERSION, 'status': 'unavailable',
+                'reason': 'request_context_unavailable'}
+    return {**base, 'format': 'chat', 'data': copy.deepcopy(selected)}
 
 
 def endpoint_origin(url, *, enforce_egress=True):
@@ -278,6 +316,9 @@ class ResolvedTarget:
     def response_mapping(self):
         return json.loads(self._definition).get("response")
 
+    def request_context(self, body):
+        return request_context(body, json.loads(self._definition).get('request_evidence'))
+
     @property
     def supports_tools(self):
         mapping = self.response_mapping
@@ -297,6 +338,8 @@ class ResolvedTarget:
             raise TargetConfigurationError("target_origin_changed")
         headers = _headers(render_template(definition.get("headers", {}), context))
         request_body = render_template(definition["body"], context) if "body" in definition else copy.deepcopy(body)
+        # Discovery and dispatch must reject the same invalid explicit mappings.
+        self.request_context(request_body)
         return definition.get("method", "POST"), url, headers, _json(request_body).encode("utf-8")
 
 

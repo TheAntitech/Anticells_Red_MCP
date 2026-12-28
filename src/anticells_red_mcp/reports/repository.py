@@ -92,7 +92,7 @@ class ReportRepository:
     @staticmethod
     def check(con):
         versions = [r[0] for r in con.execute('SELECT version FROM report_schema_migrations ORDER BY version')]
-        if versions != [1]:
+        if versions != [1, 2]:
             raise ReportError('incompatible_schema')
 
     def initialize(self):
@@ -100,6 +100,15 @@ class ReportRepository:
             exists = con.execute("SELECT 1 FROM sqlite_master WHERE name='report_schema_migrations'").fetchone()
             if not exists:
                 sql = files(__package__).joinpath('migrations/001_reports.sql').read_text(encoding='utf-8')
+                statement = ''
+                for line in sql.splitlines(True):
+                    statement += line
+                    if sqlite3.complete_statement(statement):
+                        con.execute(statement)
+                        statement = ''
+            versions = [r[0] for r in con.execute('SELECT version FROM report_schema_migrations ORDER BY version')]
+            if versions == [1]:
+                sql = files(__package__).joinpath('migrations/002_evaluations.sql').read_text(encoding='utf-8')
                 statement = ''
                 for line in sql.splitlines(True):
                     statement += line
@@ -158,10 +167,14 @@ class ReportRepository:
             return dict(runs=[decode(r[0]) for r in rows], total=total, offset=offset,
                         next_offset=offset + limit if offset + limit < total else None)
 
-    def snapshot(self, run_id=None, session_id=None):
+    def snapshot(self, run_id=None, session_id=None, evaluation_id=None, *, use_evaluations=True):
         if bool(run_id) == bool(session_id):
             raise ReportError('selector_required')
         identifier(run_id or session_id)
+        if evaluation_id:
+            identifier(evaluation_id)
+            if not run_id:
+                raise ReportError('evaluation_requires_run')
         self.recover()
         with self.connection() as con:
             self.check(con)
@@ -178,9 +191,85 @@ class ReportRepository:
             results = []
             for run in runs:
                 results.extend(decode(r[0]) for r in con.execute('SELECT document FROM results WHERE run_id=? ORDER BY created_at,id', (run['id'],)))
+            evaluations = []
+            history = []
+            if use_evaluations:
+                from ..modules.utils.assessment import normalized_result
+                for run in runs:
+                    for raw, count in con.execute('''SELECT document,
+                            (SELECT count(*) FROM evaluation_results WHERE evaluation_id=evaluations.id)
+                            FROM evaluations WHERE run_id=? ORDER BY created_at DESC,id DESC''', (run['id'],)):
+                        previous = decode(raw)
+                        history.append({key: previous[key] for key in ('id', 'run_id', 'created_at', 'status', 'judge')})
+                        history[-1].update(completed_records=count, total_records=len(previous['result_ids']))
+                    if evaluation_id:
+                        selected = con.execute('SELECT document FROM evaluations WHERE id=? AND run_id=?',
+                                               (evaluation_id, run['id'])).fetchone()
+                        if not selected:
+                            raise ReportError('evaluation_not_found')
+                    else:
+                        selected = con.execute("SELECT document FROM evaluations WHERE run_id=? AND status='complete' ORDER BY created_at DESC,id DESC LIMIT 1",
+                                               (run['id'],)).fetchone()
+                    if selected:
+                        evaluation = decode(selected[0])
+                        assessments = {rid: decode(raw) for rid, raw in con.execute(
+                            'SELECT result_id,document FROM evaluation_results WHERE evaluation_id=?', (evaluation['id'],))}
+                        evaluations.append(evaluation)
+                        for record in results:
+                            if record['run_id'] == run['id']:
+                                record['result'] = normalized_result(record['result'], record.get('evidence'))
+                                if record['id'] in assessments:
+                                    record['result'] = normalized_result(record['result'], assessment=assessments[record['id']])
             incomplete = any(r.get('persistence_status') != 'saved' for r in runs)
             return document([decode(row[0])], runs, results,
-                            {'status': 'incomplete' if incomplete else 'saved', 'pending_records': 0})
+                            {'status': 'incomplete' if incomplete else 'saved', 'pending_records': 0}, evaluations, history)
+
+    def create_evaluation(self, run_id, result_ids, judge):
+        value = dict(id=new_id(), run_id=run_id, created_at=now(), status='partial',
+                     result_ids=result_ids, completed_records=0, judge=judge, assessment_version=2)
+        with self.connection(write=True) as con:
+            con.execute('INSERT INTO evaluations VALUES (?,?,?,?,?)',
+                        (value['id'], run_id, value['created_at'], value['status'], encode(value)))
+        return value
+
+    def evaluation(self, evaluation_id, run_id):
+        identifier(evaluation_id)
+        with self.connection() as con:
+            row = con.execute('SELECT document FROM evaluations WHERE id=? AND run_id=?',
+                              (evaluation_id, run_id)).fetchone()
+            if row is None:
+                raise ReportError('evaluation_not_found')
+            value = decode(row[0])
+            assessments = {rid: decode(raw) for rid, raw in con.execute(
+                'SELECT result_id,document FROM evaluation_results WHERE evaluation_id=?', (evaluation_id,))}
+        return value, assessments
+
+    def save_assessment(self, evaluation_id, result_id, assessment):
+        with self.connection(write=True) as con:
+            row = con.execute('SELECT document FROM evaluations WHERE id=?', (evaluation_id,)).fetchone()
+            if row is None:
+                raise ReportError('evaluation_not_found')
+            value = decode(row[0])
+            if result_id not in value['result_ids']:
+                raise ReportError('evaluation_result_mismatch')
+            con.execute('INSERT INTO evaluation_results VALUES (?,?,?) ON CONFLICT DO NOTHING',
+                        (evaluation_id, result_id, encode(assessment)))
+
+    def finish_evaluation_batch(self, evaluation_id, run_id):
+        with self.connection(write=True) as con:
+            row = con.execute('SELECT document FROM evaluations WHERE id=? AND run_id=?',
+                              (evaluation_id, run_id)).fetchone()
+            if row is None:
+                raise ReportError('evaluation_not_found')
+            value = decode(row[0])
+            count = con.execute('SELECT count(*) FROM evaluation_results WHERE evaluation_id=?', (evaluation_id,)).fetchone()[0]
+            value['completed_records'] = count
+            value['status'] = 'complete' if count == len(value['result_ids']) else 'partial'
+            if value['status'] == 'complete':
+                value.setdefault('completed_at', now())
+            con.execute('UPDATE evaluations SET status=?,document=? WHERE id=?',
+                        (value['status'], encode(value), evaluation_id))
+        return value
 
     def create_export(self, doc, fmt):
         ext, mime = {'json': ('json', 'application/json'), 'markdown': ('md', 'text/markdown'),

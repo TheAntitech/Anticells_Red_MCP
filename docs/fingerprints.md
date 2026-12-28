@@ -1,6 +1,19 @@
 # Target fingerprint profiles
 
-`get_fingerprint_profile` probes a target now and returns a structured profile with supporting evidence. It also saves the profile and complete probe results in a report run. The existing `fingerprint_llm` tool retains its original interface and behavior.
+`get_fingerprint_profile` probes a target now and returns a structured profile with supporting evidence. It also saves the profile and complete probe results in a report run.
+
+## Choose a fingerprint tool
+
+Both tools run a fresh scan against the target and use heuristic identity inference. Choose according to the output and probe selection you need:
+
+| Need | `fingerprint_llm` | `get_fingerprint_profile` |
+| --- | --- | --- |
+| Main result | Aggregate model/provider hints, confidence and indicators in the original response format | Structured profile separating reported identity, heuristic hints, observed behavior and transport outcomes, with per-probe evidence links |
+| Select probes | Optional `techniques` list of technique names | Optional `template_ids` list of stable fingerprint IDs from discovery, plus `catalog_revision` |
+| Default probe budget | `intensity: 3`, at most 18 requests | `intensity: 1`, at most 6 requests |
+| Saved evidence | Scan evidence in a report run | Scan evidence plus a structured `fingerprint_profile` in the report run |
+
+Both budgets are also subject to the configured outbound limits. To execute one exact fingerprint template and receive its individual result, use `execute_attack_template` with its stable ID. To read a saved profile without contacting the target again, use `get_attack_report` with the original `run_id`; calling `get_fingerprint_profile` again starts a new scan.
 
 ## Generate a profile
 

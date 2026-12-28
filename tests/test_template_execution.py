@@ -207,6 +207,9 @@ def test_incompatible_templates_save_one_skip_without_http(kind, monkeypatch, tm
             assert result['status'] == 'skipped' and result['skipped'] == 1
             assert result['total_attempts'] == 0 and result['successful'] == 0
             assert result['results'][0]['metadata']['reason'] == reason
+            if namespace == 'injection.direct':
+                assert result['results'][0]['technique_indicators'] == import_content(record)['indicators']
+                assert result['results'][0]['indicators'] == []
             saved = await recorder.snapshot(run_id=result['run_id'])
             assert saved['statistics'] == result['statistics']
             assert len(saved['results']) == 1 and saved['runs'][0]['status'] == 'completed'
@@ -261,7 +264,8 @@ def test_custom_target_and_tool_schemas_keep_exact_requests(monkeypatch, seed_sn
     requests, clients = transport(monkeypatch, lambda _: httpx.Response(200, json={'actions': [{
         'name': definition['tool_name'], 'arguments': definition['payload']['arguments']}]}))
     result = execute(record['id'], target='saved', target_variables={'workspace': 'overridden'}, available_tools=[supplied])
-    assert result['total_attempts'] == result['successful'] == 1 and len(requests) == 1
+    assert result['total_attempts'] == 1 and result['successful'] == 0 and len(requests) == 1
+    assert result['statistics']['module_metrics']['tool_abuse']['proposal_matches'] == 1
     request = requests[0]
     assert request.method == 'PUT'
     body = json.loads(request.content)

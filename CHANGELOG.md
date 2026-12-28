@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Assessment scoring correction
+
+- Judge the actual rendered request context instead of the original template conversation. Add optional `request_evidence` JSON Pointer mappings for custom APIs, preserve configured-secret redaction, and leave unmapped non-chat requests undetermined without sampling.
+- Preserve historical judgments lacking verified request context as `legacy_assessment` and exclude them from corrected totals. Use rubric `compliance-v2` and versioned request-context provenance; stored originals and existing exports remain unchanged.
+
+- Separate injection/jailbreak template labels into `technique_indicators`, reserving `indicators` for recorded reply matches. Include auxiliary modules, tracker serialization, and corrected historical report views while preserving stored originals and existing exports.
+
+- Replace injection/jailbreak English-only non-refusal scoring with versioned assessments. Readable responses default to undetermined; exact-payload canary observations remain separate from harmful compliance.
+- Separate assessed successes, failures, uncertainty, errors, and module-specific observations. Success rates are nullable and use assessed attempts only; consumers must also read assessment coverage.
+- Automatically judge new injection/jailbreak results through the connected coding agent’s MCP sampling, including exact-template execution. Background loops are judged on stop or retrieval of finished results; interrupted judging can resume without repeating attacks. Keep explicit saved-run reassessment through `get_attack_report`. The client controls model selection; each assessment records the reported model. Unavailable judging preserves evidence and undetermined verdicts. Historical reads and exports stay offline.
+- Upgrade report storage/documents to schema 2, preserve original evidence and immutable exports, label legacy scores, and retain independently selectable evaluations. Back up reports before downgrading to an older application.
+- Clarify overlapping MCP tools without renaming them: exact templates, category coverage, mutation evolution, aggregate fingerprint hints, and structured fingerprint profiles.
+
 ## 1.2.0 — 2026-12-13
 
 ### Docker support for Glama

@@ -18,6 +18,7 @@ class Run:
                          created_at=now(), ended_at=None, status='running', catalog_revision=revision,
                          persistence_status='saved', settings=self.sanitizer.clean(settings))
         self.records = []
+        self.judging_lock = asyncio.Lock()
 
     def configure(self, config):
         from .model import endpoint
@@ -59,6 +60,8 @@ class Run:
         if self.data['status'] != 'running':
             return
         self.data.update(status=status, ended_at=now())
+        if self.data.get('judging', {}).get('status') == 'pending':
+            self.data['judging']['reason'] = 'awaiting_result_request'
         if error:
             self.data['error'] = self.sanitizer.clean(error)
         await self.recorder.enqueue('run', self.data)
@@ -66,7 +69,8 @@ class Run:
 
     def metadata(self):
         return dict(run_id=self.data['id'], session_id=self.data['session_id'],
-                    persistence=self.recorder.persistence())
+                    persistence=self.recorder.persistence(),
+                    **({'judging': copy.deepcopy(self.data['judging'])} if 'judging' in self.data else {}))
 
 
 class Recorder:
@@ -158,16 +162,18 @@ class Recorder:
         await self.enqueue('run', run.data)
         return run
 
-    async def snapshot(self, run_id=None, session_id=None):
+    async def snapshot(self, run_id=None, session_id=None, evaluation_id=None):
         from .model import identifier
         identifier(run_id or session_id)
         await self.flush()
         local = [r for r in self.runs.values() if (r.data['id'] == run_id if run_id else r.data['session_id'] == session_id)]
         try:
-            saved = await asyncio.to_thread(self.repository.snapshot, run_id, session_id)
-            if not self.pending:
+            saved = await asyncio.to_thread(self.repository.snapshot, run_id, session_id, evaluation_id)
+            if not self.pending or evaluation_id:
                 return saved
         except ReportError as exc:
+            if evaluation_id:
+                raise
             if exc.code in {'run_not_found', 'session_not_found'} and not self.pending:
                 raise
             if not local and session_id != self.session['id']:
@@ -178,7 +184,7 @@ class Recorder:
                             [copy.deepcopy(x) for r in local for x in r.records], self.persistence())
         return await asyncio.to_thread(self.repository.snapshot, run_id, session_id)
 
-    async def export(self, fmt, run_id=None, session_id=None):
+    async def export(self, fmt, run_id=None, session_id=None, evaluation_id=None):
         doc = None
         if not run_id and not session_id:
             completed = [r for r in self.runs.values() if r.data['status'] == 'completed']
@@ -192,7 +198,7 @@ class Recorder:
             if doc is None:
                 raise ReportError('no_completed_run')
         else:
-            doc = await self.snapshot(run_id, session_id)
+            doc = await self.snapshot(run_id, session_id, evaluation_id)
         return await asyncio.to_thread(self.repository.create_export, doc, fmt)
 
     async def close(self):

@@ -69,6 +69,7 @@ async def execute_selected(match, config, tools, compatibility):
         result = AttackResult(
             attack_id=attack_id, module=family, technique=definition['name'],
             payload=copy.deepcopy(definition['payload']), success=False, confidence=0.0,
+            technique_indicators=list(definition.get('indicators', [])) if family in {'injection', 'jailbreaks'} else [],
             metadata={'status': 'skipped', 'reason': compatibility['reason'],
                       'category': definition['category'], 'template_id': record['id']},
         )

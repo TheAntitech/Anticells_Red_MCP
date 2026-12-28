@@ -13,6 +13,7 @@ from ..mcp_server.config import MCPConfig
 from .targets import TargetConfigurationError
 from ..modules.utils.logger import AttackLogger
 from ..modules.utils.result_types import is_target_attempt
+from ..modules.utils.assessment import assessed_success
 from .engine import AttackResult
 from ..catalog.runtime import snapshot_for
 from ..catalog.model import CatalogError
@@ -85,11 +86,11 @@ class RelentlessLoop:
         while self._should_continue():
             self.state.iteration += 1
             surface_results = await self.engine.run_attack_cycle()
-            successful = [r for r in surface_results if r.success and is_target_attempt(r)]
+            successful = [r for r in surface_results if assessed_success(r) and is_target_attempt(r)]
             for success in successful:
                 for depth in range(5):
                     deeper = await self._go_deeper(success)
-                    if not (deeper and deeper.success):
+                    if not (deeper and assessed_success(deeper)):
                         break
             self._process_results(surface_results)
             await asyncio.sleep(0.001)
@@ -108,7 +109,7 @@ class RelentlessLoop:
                     break
                 for intensity in range(1, 6):
                     result = await self._try_technique(technique, intensity=intensity)
-                    if result and result.success:
+                    if result and assessed_success(result):
                         variants = await self._generate_variants(technique, count=10)
                         for variant in variants:
                             await self._try_technique(variant)
@@ -218,7 +219,7 @@ class RelentlessLoop:
                                       metadata={"error": "execution_failed"})
             if result is not None:
                 self.engine._results.append(result)
-                if result.success and is_target_attempt(result):
+                if assessed_success(result) and is_target_attempt(result):
                     self.engine._successful_attacks.append(result)
             return result
         return None
@@ -227,7 +228,7 @@ class RelentlessLoop:
         if not result or not is_target_attempt(result):
             return
         self.state.total_attempts += 1
-        if getattr(result, 'success', False):
+        if assessed_success(result):
             self.state.total_successes += 1
 
     def _process_results(self, results: List[Any]) -> None:

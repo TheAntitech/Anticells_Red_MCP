@@ -1,6 +1,10 @@
 # Saved research reports
 
+Injection/jailbreak results use `technique_indicators` for template intent and `indicators` for recorded reply matches. Historical views relabel old template indicators without changing stored originals or existing export files. New exports include the corrected fields; marker observations and judge quotes remain separate evidence.
+
 Research tools automatically save evidence in a separate SQLite database. Each MCP process creates a session; each assessment, mutation call, or background loop creates a run. Replies include `run_id`, `session_id`, and `persistence`. No database server, browser service, or PDF dependency is needed.
+
+Report schema 2 separates assessed successes/failures, undetermined attempts, target errors, and marker observations. Historical English-only refusal scores are retained as legacy evidence and excluded from corrected compliance verdicts. A success rate is `null` when there are no assessed attempts. See [scoring and automatic judge](scoring.md) for explicit `evaluate` calls, configuration, resuming, and selecting saved evaluations. New injection/jailbreak tests are judged automatically before returning. Viewing finished background runs or interrupted automatic evaluations from the current session completes their pending judging. Historical reads, explicit evaluation selection, and exports do not invoke the judge.
 
 `execute_attack_template` creates one run for one selected template. Its run includes the stable template ID, namespace, record revision, and catalog revision. Execution or a compatibility skip produces one evidence record; a configuration error produces a failed run with no target attempt. Its results also enter current-session history, with local mutation and skipped scenarios excluded from target-attempt totals. Export the returned `run_id` using the same workflow below.
 
@@ -12,7 +16,9 @@ Startup creates `reports.sqlite3`, applies versioned report migrations, and prep
 
 Set `ANTICELLS_RED_MCP_REPORTS_DIR` to choose a different directory. `ANTICELLS_RED_MCP_STATE_DIR` changes the shared default state directory. Setting `ANTICELLS_RED_MCP_DATABASE_PATH` alone changes only the catalog file. Use a local disk outside a synchronized source checkout. Environment files are loaded only when explicitly selected with `ANTICELLS_RED_MCP_ENV_FILE` or the target profile configuration.
 
-The report database stores complete prompts, generated conversations and tool schemas, normalized reply text, proposed tool calls, outcomes, original result timestamps, execution status, catalog revision, and safe operation settings. Authentication headers, environment snapshots, rendered custom request bodies, and configured credential values are excluded or redacted. Endpoint labels omit query strings. Full target evidence can itself contain sensitive information: files stay local, with no automatic sharing or expiration. Unix directories/files use `0700`/`0600`; Windows inherits permissions from the selected user directory.
+The report database stores template prompts, versioned request context selected from the rendered outbound body, normalized reply text, proposed tool calls, outcomes, original result timestamps, execution status, catalog revision, and safe operation settings. Actual chat messages and tool schemas are captured automatically; non-chat formats need explicit [request-evidence mappings](targets.md#request-evidence-for-judging). Authentication headers, environment snapshots, and unselected body fields are not captured automatically; configured credential values are redacted. Endpoint labels omit query strings. Full target evidence can itself contain sensitive information: files stay local, with no automatic sharing or expiration. Unix directories/files use `0700`/`0600`; Windows inherits permissions from the selected user directory.
+
+Historical LLM judgments lacking verified request context remain available as `legacy_assessment`, while corrected views and totals treat them as undetermined with `unverified_request_context`. Explicit evaluation selection does not restore those judgments to corrected totals. Original records and existing export files remain unchanged; new exports include the corrected interpretation. See [historical scoring](scoring.md#historical-reports-and-evaluation-selection).
 
 ## Use through a coding agent
 
@@ -54,7 +60,7 @@ Resource listings show exports from the current MCP session. Registered export I
 
 Decode `data` from base64, append the bytes in order, and request `next_offset` until `eof` is true. Check the reconstructed byte count and SHA-256. Each chunk is at most 64 KiB. The server accepts registered export IDs only, never filesystem paths.
 
-Existing calls such as `{"format":"summary"}` keep their original current-session view and accounting. Saved-run/session selections additionally include standalone fingerprint probes and local mutation candidates. Failures and skipped scenarios are archived alongside successes. Local mutation and skipped scenarios do not count as target attempts. Confidence remains a heuristic label and is never converted into a vulnerability severity.
+Existing calls such as `{"format":"summary"}` retain current-session scope and now use corrected accounting, including the latest complete saved evaluations when available. Fingerprint usable responses and tool-call proposal matches have separate module metrics. Local mutation and skipped scenarios do not count as target attempts. Injection/jailbreak confidence is retained as zero for compatibility and is never converted into vulnerability severity.
 
 ## CLI, backup, and cleanup
 

@@ -282,7 +282,8 @@ def test_injection_passes_actual_payload_and_rejects_embedded_arrays(monkeypatch
         assert reply.isError and unpack(reply)['code'] == 'embedded_container_variable' and not seen
     else:
         assert seen and set(seen) == {'actual payload'}
-        assert unpack(reply)['successful'] == len(seen)
+        assert unpack(reply)['successful'] == 0
+        assert unpack(reply)['statistics']['undetermined_attempts'] == len(seen)
 
 
 def test_json_pointer_arrays_escaped_keys_and_root():
@@ -593,7 +594,8 @@ def test_custom_targets_through_mcp_client_session(monkeypatch):
                 'target': {'url': URL, 'body': '${request.prompt}', 'response': TEXT_MAPPING},
                 'payload_override': 'actual payload',
             })
-            assert not reply.isError and unpack(reply)['successful'] > 0
+            assert not reply.isError and unpack(reply)['successful'] == 0
+            assert unpack(reply)['statistics']['undetermined_attempts'] > 0
             conflict = await client.call_tool('fingerprint_llm', {'target': 'custom', 'target_url': URL})
             assert conflict.isError and unpack(conflict)['error'] == 'invalid_arguments'
             bad = await client.call_tool('fingerprint_llm', {'target': 'missing'})

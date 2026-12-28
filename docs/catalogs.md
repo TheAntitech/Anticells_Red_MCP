@@ -97,6 +97,22 @@ The response includes `checked_total`, `compatible_total`, and `incompatible_tot
 
 Compatibility is a static configuration assessment, not a prediction of attack success or proof of endpoint availability, authentication, model capabilities, or actual response shape. Rendering a custom body does not verify that the body forwards the prompt or tool definitions. A category called `multimodal` still uses the current text transport. Local mutation entries are labeled separately. No probing, scoring, or execution behavior changes as a result of this query.
 
+## Choose an execution tool
+
+Choose the tool by how you want to select templates and how much work to run:
+
+| Goal | Tool and selection |
+| --- | --- |
+| Run one exact public catalog entry | `execute_attack_template` with a stable `template_id` returned by discovery. This includes one fingerprint probe or one local mutation. |
+| Cover a jailbreak category | `jailbreak_attack` with `category` and `intensity`; intensity can sample the selected templates. |
+| Cover an injection type or supply custom test text | `prompt_injection` with `injection_type` and optional `payload_override`. An override replaces the payload of each selected template, so it can be sent multiple times. |
+| Cover a category of tool-call scenarios | `tool_abuse_exploit` with `exploit_category` and optional `available_tools` schemas. Proposed functions are never executed. |
+| Evolve a population of local variations | `creative_mutation` with optional `seed_technique`, `generations`, and `creativity_level`. It returns candidates and evolution logs without contacting a target. |
+
+Category tools can make multiple target requests and remain subject to the configured outbound limits. They select templates through their category and sampling rules. For exact selection, discover a stable ID and use `execute_attack_template`.
+
+For aggregate fingerprint hints, use `fingerprint_llm`; for a saved structured profile with per-probe evidence, use `get_fingerprint_profile`. Both run fresh target probes. See [fingerprint tool selection](fingerprints.md#choose-a-fingerprint-tool).
+
 ## Execute one template
 
 Use an entry's stable `id` from `list_attack_templates` or `get_compatible_templates` to call `execute_attack_template`:
@@ -123,7 +139,9 @@ This performs one local mutation through the existing engine, rather than the po
 
 Only enabled technique entries in the five public catalogs are executable. Unknown IDs return `catalog_error` / `template_not_found`; disabled entries return `template_disabled`; auxiliary techniques and supporting resources return `template_not_executable`. No target request is sent for these errors.
 
-Execution repeats the local compatibility checks against the pinned snapshot. Missing tools, mismatched arguments, or unsupported response mappings produce one skipped result with a reason and zero target attempts. Invalid configuration, including a request placeholder that cannot be rendered, returns a configuration error without recording a failed target attempt. A compatible remote template makes one HTTP request through its existing engine and retains that engine's scoring. An HTTP failure or empty reply is an unsuccessful attempt. `status: "completed"` means execution finished, not that the heuristic result was successful.
+Execution repeats the local compatibility checks against the pinned snapshot. Missing tools, mismatched arguments, or unsupported response mappings produce one skipped result with a reason and zero target attempts. Invalid configuration, including a request placeholder that cannot be rendered, returns a configuration error without recording a failed target attempt. A compatible remote template makes one HTTP request through its engine. Injection/jailbreak replies are judged automatically through client MCP sampling after execution; unavailable or inconclusive judging leaves them undetermined. HTTP failures and unusable replies are target errors. `status: "completed"` means execution finished, not that the request achieved its objective. See [scoring and automatic judge](scoring.md).
+
+Catalog `indicators` remain template metadata. Injection/jailbreak execution results expose those labels as `technique_indicators`, including refusals, errors, and skipped attempts; result `indicators` is reserved for recorded reply matches. Marker observations and judge quotes remain in their assessment fields.
 
 The response includes the selected `template` identity, catalog revision, compatibility result, one-element `results`, statistics, and the normal `run_id`, `session_id`, and persistence status. Full evidence is saved once, with the stable template ID and selected revisions in run provenance. The new tool's results also appear in the current-session report, including fingerprint and local mutation results; local mutations and skips remain excluded from target-attempt totals. Existing tools retain their previous history behavior.
 

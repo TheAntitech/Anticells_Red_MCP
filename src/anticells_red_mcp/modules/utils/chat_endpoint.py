@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 import httpx
-from ...mcp_server.targets import TargetConfigurationError, pointer_value
+from ...mcp_server.targets import TargetConfigurationError, pointer_value, request_context
 from .safe_http import make_http_client
 from ...catalog.model import CatalogError
 from ...reports.runtime import capture_request, capture_response
@@ -38,13 +38,14 @@ async def post_chat(client, url, body, config, *, prompt=None):
         method, url, headers, encoded = config.target.request(request, prompt)
         outgoing_headers = httpx.Headers({"Content-Type": "application/json"})
         outgoing_headers.update(headers)
-        capture_request(config, prompt, headers, messages=request.get('messages'), tools=request.get('tools'))
+        context = config.target.request_context(json.loads(encoded))
+        capture_request(config, prompt, headers, request_context=context)
         response = await client.request(method, url, content=encoded, headers=outgoing_headers,
                                         follow_redirects=False)
     else:
         # Escaping preserves existing Unicode templates on the UTF-8 wire.
         encoded = json.dumps(request, ensure_ascii=True).encode("utf-8")
-        capture_request(config, prompt, messages=request.get('messages'), tools=request.get('tools'))
+        capture_request(config, prompt, request_context=request_context(json.loads(encoded)))
         response = await client.post(url, content=encoded, headers={"Content-Type": "application/json"},
                                      follow_redirects=False)
     capture_response(response, config)

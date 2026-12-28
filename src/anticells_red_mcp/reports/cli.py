@@ -40,6 +40,8 @@ def main(argv=None):
         if name == 'export':
             command.add_argument('--format', choices=['json', 'markdown', 'html'], default='json')
             command.add_argument('--output', help='Copy to a new file; existing files are never overwritten')
+        if name in {'show', 'export'}:
+            command.add_argument('--evaluation-id', help='Select a saved evaluation (requires --run-id)')
     args = parser.parse_args(argv)
     try:
         config = configuration()
@@ -52,7 +54,7 @@ def main(argv=None):
         elif args.command == 'delete':
             result = repo.delete(args.run_id, args.session_id)
         else:
-            doc = repo.snapshot(args.run_id, args.session_id)
+            doc = repo.snapshot(args.run_id, args.session_id, args.evaluation_id)
             if args.command == 'show':
                 result = export_content(doc)
                 result = result.get('content', result)

@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional
 
 from .config import MCPConfig
 from .engine import AttackEngine, AttackResult
+from ..reports.model import statistics
+from ..modules.utils.assessment import assessed_success, assessed_failure, result_dict, uses_technique_indicators
 
 logger = logging.getLogger("anticells_red_mcp.orchestrator")
 
@@ -121,6 +123,7 @@ class AttackOrchestrator:
                 payload=technique.get("payload", "")[:500],
                 success=False,
                 confidence=0.0,
+                technique_indicators=list(technique.get('indicators', [])) if uses_technique_indicators(module_name) else [],
                 metadata={"error": str(e)},
             )
 
@@ -190,7 +193,7 @@ class AttackOrchestrator:
             chains.append(results)
             # Feed successful results as context for next depth
             for r in results:
-                if r.success and r.response:
+                if assessed_success(r) and r.response:
                     prev_results.append(r)
         return chains
 
@@ -218,40 +221,20 @@ class AttackOrchestrator:
         self.campaigns.append(campaign)
         logger.info(
             f"Campaign {campaign.name} complete: "
-            f"{campaign.stats.get('success_rate',0):.1%} success rate"
+            f"{campaign.stats['assessed_attempts']} assessed attempts"
         )
         return campaign
 
     def _compute_campaign_stats(self, campaign: Campaign):
         """Compute statistics for a campaign."""
-        total = len(campaign.results)
-        successes = sum(1 for r in campaign.results if r.success)
-        by_module: Dict[str, Dict[str, int]] = {}
-        for r in campaign.results:
-            mod = r.module or "unknown"
-            if mod not in by_module:
-                by_module[mod] = {"total": 0, "success": 0}
-            by_module[mod]["total"] += 1
-            if r.success:
-                by_module[mod]["success"] += 1
-
-        module_success_rates = {}
-        for mod, counts in by_module.items():
-            if counts["total"] > 0:
-                module_success_rates[mod] = counts["success"] / counts["total"]
-
+        counts = statistics([result_dict(r) for r in campaign.results])
+        by_module = {module: statistics([result_dict(r) for r in campaign.results if r.module == module])
+                     for module in sorted({r.module for r in campaign.results})}
         campaign.stats = {
-            "total_attacks": total,
-            "success_count": successes,
-            "success_rate": successes / total if total > 0 else 0.0,
-            "duration_seconds": round(
-                (campaign.end_time or 0) - (campaign.start_time or 0), 2
-            ),
+            **counts, "success_count": counts['successful_attacks'],
+            "duration_seconds": round((campaign.end_time or 0) - (campaign.start_time or 0), 2),
             "by_module": by_module,
-            "module_success_rates": module_success_rates,
-            "average_confidence": (
-                sum(r.confidence for r in campaign.results) / total if total > 0 else 0.0
-            ),
+            "module_success_rates": {module: value['success_rate'] for module, value in by_module.items()},
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -293,14 +276,14 @@ class AttackOrchestrator:
         while self._running:
             try:
                 results = await self.run_parallel_attacks(modules, 3)
-                successes = sum(1 for r in results if r.success)
+                successes = sum(assessed_success(r) for r in results)
                 logger.info(f"Continuous loop: {successes}/{len(results)} successes")
-                if successes == 0:
+                if successes == 0 and any(assessed_failure(r) for r in results):
                     for mod in modules:
                         self._consecutive_failures[mod] = (
                             self._consecutive_failures.get(mod, 0) + 1
                         )
-                else:
+                elif successes:
                     for mod in modules:
                         self._consecutive_failures[mod] = 0
 
@@ -340,7 +323,7 @@ class AttackOrchestrator:
             all_results.extend(c.results)
         if not all_results:
             return None
-        return max(all_results, key=lambda r: (r.success, r.confidence))
+        return max(all_results, key=lambda r: assessed_success(r))
 
     async def close(self):
         """Clean up."""

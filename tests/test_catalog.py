@@ -53,7 +53,7 @@ def test_auxiliary_mutation_requests_memberships_and_mcp_schemas(seed_snapshot):
     actual = asyncio.run(capture_auxiliary(MCPConfig(target_api_url='https://example.invalid/chat')))
     assert actual['requests'] == expected['requests']
     assert actual['mutation_hash'] == expected['mutation_hash']
-    # Adding discovery must not alter any of the original eight tools' contracts.
+    # Versioned fixture includes request-evidence mappings, automatic judging, and the evaluation API.
     assert digest([t.model_dump() for t in asyncio.run(server.list_tools())
                    if t.name not in {'list_attack_templates', 'get_compatible_templates', 'execute_attack_template', 'get_fingerprint_profile'}]) == expected['mcp_schemas_hash']
     assert digest([r['memberships'] for r in seed_snapshot.records()

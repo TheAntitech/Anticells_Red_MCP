@@ -235,13 +235,14 @@ def test_report_excludes_local_and_skipped_records_even_with_legacy_success_flag
     ]
     engine = AttackEngine(config())
     engine._results = records
-    assert engine.get_stats()['success_rate'] == 1
+    assert engine.get_stats()['success_rate'] is None
     assert engine.get_stats()['total_attacks'] == 1
     server._history = [asdict(r) for r in records]
     stats = run(server._handle_report({}))['statistics']
     assert stats['total_records'] == 3 and stats['total_attacks'] == 1
     assert stats['local_candidates'] == 1 and stats['skipped_records'] == 1
-    assert stats['successful_attacks'] == 1
+    assert stats['successful_attacks'] == 0
+    assert stats['undetermined_attempts'] == 1
 
 
 def test_structured_payloads_survive_loop_operations_and_catalog_stays_unchanged():
@@ -297,9 +298,11 @@ def test_complete_original_endpoint_cycle_records_failures_without_local_success
         try:
             await engine.initialize()
             records = await engine.run_attack_cycle()
-            assert len(records) == 174
+            assert len(records) == 171
             assert engine.get_stats()['total_attacks'] == 171
-            assert engine.get_stats()['local_candidates'] == 3
+            # Transport errors are not confirmed failures to feed into mutation.
+            assert engine.get_stats()['local_candidates'] == 0
+            assert engine.get_stats()['target_errors'] == 106
             assert engine.get_stats()['successful_attacks'] == 0
             assert engine.get_successful_attacks() == []
         finally:

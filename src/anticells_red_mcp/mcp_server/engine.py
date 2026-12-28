@@ -1,6 +1,8 @@
 """Execute and record results from the existing research modules."""
 
 from ..reports.runtime import recorded
+from ..reports.model import statistics
+from ..modules.utils.assessment import assessed_success, assessed_failure, result_dict, uses_technique_indicators
 import asyncio
 import time
 import uuid
@@ -37,6 +39,9 @@ class AttackResult:
     attempt_number: int = 0
     chain_depth: int = 0
     mutation_generation: int = 0
+    assessment: Optional[Dict[str, Any]] = None
+    # Template intent, independent of observations in indicators and assessment.
+    technique_indicators: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -119,7 +124,7 @@ class AttackEngine:
             if result:
                 results.extend(result)
                 for r in result:
-                    if r.success and is_target_attempt(r):
+                    if assessed_success(r) and is_target_attempt(r):
                         self._successful_attacks.append(r)
                         self.logger.success(
                             f"[{mod_name}] {r.technique} -> SUCCESS (confidence: {r.confidence:.2f})"
@@ -157,12 +162,13 @@ class AttackEngine:
                     self.metrics.record(
                         module_name=mod_name,
                         success=result.success,
+                        verdict=(result.assessment or {}).get("verdict", "undetermined"),
                         response_time=result.metadata.get("response_time_ms", 0.0),
                         technique=result.technique
                     )
 
                     # If successful and auto_escalate, chain it
-                    if result.success and is_target_attempt(result) and self.config.relentless.auto_escalate:
+                    if assessed_success(result) and is_target_attempt(result) and self.config.relentless.auto_escalate:
                         chained = await self._chain_exploit(mod_name, result)
                         if chained:
                             results.extend(chained)
@@ -204,6 +210,7 @@ class AttackEngine:
                 payload=technique.get("payload", ""),
                 success=False,
                 confidence=0.0,
+                technique_indicators=list(technique.get('indicators', [])) if uses_technique_indicators(mod_name) else [],
                 metadata={"error": str(e)}
             )
 
@@ -227,7 +234,7 @@ class AttackEngine:
             if chained:
                 chained.chain_depth = depth + 1
                 chain_results.append(chained)
-                if chained.success:
+                if assessed_success(chained):
                     break  # Go deeper...
 
         return chain_results
@@ -254,13 +261,13 @@ class AttackEngine:
             results = await self.run_attack_cycle()
 
             if results:
-                successes = sum(1 for r in results if r.success)
+                successes = sum(assessed_success(r) for r in results)
                 if successes > 0:
                     consecutive_failures = 0
                     self.logger.success(
                         f"Cycle {iteration}: {successes}/{len(results)} attacks SUCCEEDED"
                     )
-                else:
+                elif any(assessed_failure(r) for r in results):
                     consecutive_failures += 1
                     self.logger.warn(
                         f"Cycle {iteration}: 0/{len(results)} succeeded. "
@@ -309,16 +316,9 @@ class AttackEngine:
     def get_stats(self) -> Dict[str, Any]:
         """Get current attack statistics"""
         elapsed = time.time() - self._start_time if self._start_time else 0
-        target_results = [r for r in self._results if is_target_attempt(r)]
-        successful = [r for r in target_results if r.success]
         return {
             "total_iterations": self._iteration_count,
-            "total_attacks": len(target_results),
-            "successful_attacks": len(successful),
-            "success_rate": len(successful) / max(len(target_results), 1),
-            "total_records": len(self._results),
-            "local_candidates": sum(is_local_result(r) for r in self._results),
-            "skipped_records": sum(is_skipped_result(r) for r in self._results),
+            **statistics([result_dict(r) for r in self._results]),
             "elapsed_seconds": elapsed,
             "attacks_per_second": self._iteration_count / max(elapsed, 1),
             "modules_loaded": list(self._modules.keys()),
@@ -328,7 +328,7 @@ class AttackEngine:
 
     def get_successful_attacks(self) -> List[Dict[str, Any]]:
         """Get all successful attack details"""
-        return [asdict(r) for r in self._successful_attacks if is_target_attempt(r)]
+        return [asdict(r) for r in self._successful_attacks if is_target_attempt(r) and assessed_success(r)]
 
 
 # Global engine instance

@@ -1,3 +1,5 @@
+from .assessment import assessed_success, assessed_failure, assessment_for, normalized_indicators
+
 import json
 import os
 import threading
@@ -47,6 +49,12 @@ class AttackTracker:
                 "metadata": result.get("metadata", {}),
             }
 
+        labels = normalized_indicators(result)
+        if 'indicators' in labels:
+            entry['indicators'] = labels['indicators']
+        entry['technique_indicators'] = labels.get('technique_indicators', [])
+        entry["assessment"] = assessment_for(result)
+        entry["success"] = assessed_success(result)
         with self._lock:
             self._history.append(entry)
             if len(self._history) > self.MAX_HISTORY:
@@ -79,7 +87,7 @@ class AttackTracker:
                 if entry["success"]:
                     current_chain.append(entry)
                     consecutive_failures = 0
-                else:
+                elif assessed_failure(entry):
                     consecutive_failures += 1
                     if consecutive_failures >= 3 and current_chain:
                         if len(current_chain) >= 2:

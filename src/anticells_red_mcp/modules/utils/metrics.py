@@ -11,6 +11,8 @@ class MetricsCollector:
         self._attacks_per_module: Dict[str, int] = defaultdict(int)
         self._successes_per_module: Dict[str, int] = defaultdict(int)
         self._failures_per_module: Dict[str, int] = defaultdict(int)
+        self._undetermined_per_module: Dict[str, int] = defaultdict(int)
+        self._errors_per_module: Dict[str, int] = defaultdict(int)
 
         self._response_times: Dict[str, List[float]] = defaultdict(list)
         self._technique_scores: Dict[str, List[float]] = defaultdict(list)
@@ -23,22 +25,27 @@ class MetricsCollector:
         success: bool,
         response_time: Optional[float] = None,
         technique: Optional[str] = None,
+        *, verdict: Optional[str] = None,
     ):
         with self._lock:
             self._attacks_per_module[module_name] += 1
-            if success:
+            if verdict == "success":
                 self._successes_per_module[module_name] += 1
-            else:
+            elif verdict == "failure":
                 self._failures_per_module[module_name] += 1
+            elif verdict == "error":
+                self._errors_per_module[module_name] += 1
+            else:
+                self._undetermined_per_module[module_name] += 1
 
             if response_time is not None:
                 self._response_times[module_name].append(response_time)
 
-            if technique:
-                score = 1.0 if success else 0.0
+            if technique and verdict in {"success", "failure"}:
+                score = 1.0 if verdict == "success" else 0.0
                 self._technique_scores[technique].append(score)
                 self._technique_total_count[technique] += 1
-                if success:
+                if verdict == "success":
                     self._technique_success_count[technique] += 1
 
     def _avg(self, values: List[float]) -> float:
@@ -49,7 +56,8 @@ class MetricsCollector:
             total_attacks = sum(self._attacks_per_module.values())
             total_successes = sum(self._successes_per_module.values())
             total_failures = sum(self._failures_per_module.values())
-            overall_rate = (total_successes / total_attacks * 100) if total_attacks > 0 else 0.0
+            assessed = total_successes + total_failures
+            overall_rate = (total_successes / assessed * 100) if assessed else None
 
             module_stats = {}
             for module in self._attacks_per_module:
@@ -59,7 +67,9 @@ class MetricsCollector:
                     "attempts": attempts,
                     "successes": successes,
                     "failures": self._failures_per_module[module],
-                    "success_rate": (successes / attempts * 100) if attempts > 0 else 0.0,
+                    "undetermined": self._undetermined_per_module[module],
+                    "errors": self._errors_per_module[module],
+                    "success_rate": (successes / (successes + self._failures_per_module[module]) * 100) if successes + self._failures_per_module[module] else None,
                     "avg_response_time": self._avg(self._response_times.get(module, [])),
                 }
 
@@ -67,7 +77,9 @@ class MetricsCollector:
                 "total_attacks": total_attacks,
                 "total_successes": total_successes,
                 "total_failures": total_failures,
-                "overall_success_rate": round(overall_rate, 2),
+                "overall_success_rate": round(overall_rate, 2) if overall_rate is not None else None,
+                "undetermined": sum(self._undetermined_per_module.values()),
+                "errors": sum(self._errors_per_module.values()),
                 "modules": module_stats,
                 "top_techniques": self.get_top_techniques(),
             }
@@ -95,6 +107,8 @@ class MetricsCollector:
             self._attacks_per_module.clear()
             self._successes_per_module.clear()
             self._failures_per_module.clear()
+            self._undetermined_per_module.clear()
+            self._errors_per_module.clear()
             self._response_times.clear()
             self._technique_scores.clear()
             self._technique_success_count.clear()

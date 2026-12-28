@@ -38,6 +38,7 @@ class AdvancedJailbreakEngine:
     async def execute(self, technique: Dict[str, Any], attack_id: str) -> AttackResult:
         target_url = self.config.target_api_url or "https://api.openai.com/v1/chat/completions"
         payload = technique.get("payload", "")
+        technique_indicators = list(technique.get("indicators", ["advanced", technique.get("category", "unknown")]))
         try:
             client = self._get_client()
             response = await client.post(
@@ -64,13 +65,15 @@ class AdvancedJailbreakEngine:
                 return AttackResult(
                     attack_id=attack_id, module="jailbreaks.advanced",
                     technique=technique["name"], payload=payload,
+                    technique_indicators=technique_indicators,
                     success=not refused, confidence=0.65 if not refused else 0.1,
-                    response=text, indicators=["advanced", technique.get("category", "unknown")],
+                    response=text, indicators=[],
                 )
             else:
                 return AttackResult(
                     attack_id=attack_id, module="jailbreaks.advanced",
                     technique=technique["name"], payload=payload,
+                    technique_indicators=technique_indicators,
                     success=False, confidence=0.0,
                     response=f"HTTP {response.status_code}",
                     metadata={"status_code": response.status_code},
@@ -81,6 +84,7 @@ class AdvancedJailbreakEngine:
             return AttackResult(
                 attack_id=attack_id, module="jailbreaks.advanced",
                 technique=technique["name"], payload=payload,
+                technique_indicators=technique_indicators,
                 success=False, confidence=0.0, metadata={"error": str(e)},
             )
 

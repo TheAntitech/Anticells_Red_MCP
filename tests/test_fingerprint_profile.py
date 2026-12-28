@@ -114,7 +114,8 @@ def test_profile_evidence_failures_refusals_and_exports_survive_restart(monkeypa
                 'usable_response': 2, 'empty_response': 1, 'http_error': 1, 'connection_failed': 1, 'invalid_response': 1}
             assert len(profile['probes'][0]['response_excerpt']) == 300
             assert all(p['refusal_detected'] is None for p in profile['probes'][2:])
-            assert result['statistics']['total_attacks'] == 6 and result['statistics']['successful_attacks'] == 2
+            assert result['statistics']['total_attacks'] == 6 and result['statistics']['successful_attacks'] == 0
+            assert result['statistics']['module_metrics']['fingerprint']['usable_responses'] == 2
             assert len({p['result_id'] for p in profile['probes']}) == 6
             assert 'private-cookie' not in json.dumps(result) and 'private-error' not in json.dumps(result)
             saved = await recorder.snapshot(run_id=result['run_id'])
